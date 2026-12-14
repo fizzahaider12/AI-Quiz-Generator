@@ -6,9 +6,11 @@ from groq import Groq
 
 load_dotenv()
 
+MODEL_ID = "openai/gpt-oss-120b"
+
 st.set_page_config(page_title="AI Quiz Generator", page_icon="🧠", layout="centered")
 st.title("🧠 AI Quiz Generator")
-st.caption("Powered by Groq API (`llama-3.3-70b-versatile`)")
+st.caption(f"Powered by Groq API (`{MODEL_ID}`)")
 
 # Get API key from environment or user input
 api_key = os.getenv("GROQ_API_KEY") or st.text_input(
@@ -21,14 +23,17 @@ with col1:
     num_questions = st.slider("Number of Questions", min_value=3, max_value=10, value=5)
 with col2:
     difficulty = st.selectbox("Difficulty Level", ["Easy", "Medium", "Hard"])
-    model_name = st.selectbox(
-        "Groq Model",
-        ["llama-3.3-70b-versatile", "openai/gpt-oss-20b"],
+    reasoning_effort = st.selectbox(
+        "Reasoning Effort",
+        ["low", "medium", "high"],
         index=0,
+        help="Controls how deeply openai/gpt-oss-120b reasons before generating questions.",
     )
 
 
-def generate_quiz(client: Groq, quiz_topic: str, count: int, level: str, model: str) -> list[dict]:
+def generate_quiz(
+    client: Groq, quiz_topic: str, count: int, level: str, effort: str
+) -> list[dict]:
     prompt = f"""
 Create a {count}-question multiple-choice quiz on the topic "{quiz_topic}" at "{level}" difficulty.
 Return ONLY valid JSON matching this exact structure:
@@ -44,8 +49,9 @@ Return ONLY valid JSON matching this exact structure:
 }}
 """
     response = client.chat.completions.create(
-        model=model,
+        model=MODEL_ID,
         temperature=0.6,
+        reasoning_effort=effort,
         response_format={"type": "json_object"},
         messages=[
             {
@@ -78,7 +84,7 @@ if st.button("Generate Quiz", type="primary", use_container_width=True):
             try:
                 groq_client = Groq(api_key=api_key)
                 st.session_state.quiz = generate_quiz(
-                    groq_client, topic.strip(), num_questions, difficulty, model_name
+                    groq_client, topic.strip(), num_questions, difficulty, reasoning_effort
                 )
                 st.session_state.submitted = False
             except Exception as exc:
@@ -117,7 +123,9 @@ if st.session_state.quiz:
                 score += 1
                 st.success(f"Q{idx + 1}: Correct! ({correct})")
             else:
-                st.error(f"Q{idx + 1}: Your answer: {chosen or 'No answer'} | Correct answer: {correct}")
+                st.error(
+                    f"Q{idx + 1}: Your answer: {chosen or 'No answer'} | Correct answer: {correct}"
+                )
 
             if explanation:
                 st.write(f"**Explanation:** {explanation}")
